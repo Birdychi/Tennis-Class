@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>台灣黑熊網球課 - 專屬持點手帖</title>
+    <!-- Tailwind CSS Play CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vue 3 Global Build CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- Google Fonts for elegant East Asian styling -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;700;900&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bear: {
+                            dark: '#1C2921',   // 台灣黑熊森林深綠/炭黑
+                            green: '#2A4035',  // 網球場苔綠
+                            gold: '#C5A880',   // 溫暖金斑色
+                            cream: '#FAF8F5',  // 和紙沙色
+                            paper: '#FCFAF7',  // 輕盈暖白
+                            accent: '#8E3E2F'  // 日式朱砂紅 (用於警告/刪除)
+                        }
+                    },
+                    fontFamily: {
+                        serif: ['Noto Serif TC', 'Georgia', 'serif'],
+                        sans: ['Plus Jakarta Sans', 'system-ui', 'sans-serif']
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #FAF8F5;
+            -webkit-font-smoothing: antialiased;
+        }
+        /* Custom thin elegant scrollbar */
+        ::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #FAF8F5;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #D5CFC1;
+            border-radius: 2px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #C5A880;
+        }
+    </style>
+</head>
+<body class="text-[#2C2A29] font-sans selection:bg-[#EAE5D9]">
+
+    <div id="app" class="min-h-screen flex flex-col justify-between" v-cloak>
+        <div>
+            <!-- Decorative Top Border line -->
+            <div class="h-1 bg-bear-dark w-full"></div>
+
+            <!-- Toast Notification System -->
+            <transition name="fade">
+                <div v-if="notification" class="fixed top-6 right-6 left-6 md:left-auto md:w-80 z-50 flex items-center p-3.5 rounded border border-[#EDE7D9] bg-white shadow-xl text-xs font-medium animate-bounce-short">
+                    <div class="p-1.5 rounded-full mr-2.5" :class="notification.type === 'error' ? 'bg-rose-50 text-rose-600' : 'bg-emerald-50 text-bear-green'">
+                        <!-- Check/Alert icon -->
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" v-if="notification.type !== 'error'"/>
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" v-else/>
+                        </svg>
+                    </div>
+                    <div>{{ notification.message }}</div>
+                </div>
+            </transition>
+
+            <!-- Custom Delete Dialog (Replaces confirm) -->
+            <div v-if="confirmModal.show" class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                <div class="bg-white rounded-lg border border-bear-gold/30 p-6 max-w-sm w-full shadow-2xl">
+                    <h4 class="font-serif font-bold text-sm text-bear-dark mb-1">確認刪除此項記錄？</h4>
+                    <p class="text-xs text-stone-400 mb-5 leading-relaxed">{{ confirmModal.title }}</p>
+                    <div class="flex justify-end gap-2.5 text-xs">
+                        <button @click="confirmModal.show = false" class="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-600 rounded transition-colors font-medium">
+                            取消
+                        </button>
+                        <button @click="executeDelete" class="px-4 py-2 bg-bear-accent hover:bg-red-800 text-white rounded transition-colors font-medium">
+                            確認刪除
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Custom Adjustment Modal -->
+            <div v-if="adjModal.show" class="fixed inset-0 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+                <div class="bg-[#FCFAF7] rounded-lg border border-[#E5E0D5] p-6 max-w-sm w-full shadow-2xl">
+                    <div class="flex justify-between items-center border-b border-[#F2EDE2] pb-3.5 mb-4">
+                        <h3 class="text-xs font-serif font-bold text-bear-dark tracking-wider">
+                            微調剩餘額度 ─ {{ adjModal.student }}
+                        </h3>
+                        <button @click="adjModal.show = false" class="text-stone-400 hover:text-stone-600 transition-colors text-xs">✕</button>
+                    </div>
+                    <form @submit.prevent="submitAdjustment" class="space-y-4 text-xs">
+                        <div>
+                            <label class="block text-[11px] font-medium text-stone-500 mb-1">增減堂數 (例如: 1 表示增加，-1 表示扣除)</label>
+                            <input 
+                                type="number" 
+                                placeholder="請輸入非零的正負數字" 
+                                v-model.number="adjModal.amount"
+                                class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-2 text-xs focus:outline-none focus:border-bear-green focus:ring-1 focus:ring-bear-green"
+                                required
+                            />
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-medium text-stone-500 mb-1">調整原因 (例如: 特別贈課、私人請假)</label>
+                            <input 
+                                type="text" 
+                                placeholder="請輸入原因..." 
+                                v-model="adjModal.reason"
+                                class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-2 text-xs focus:outline-none focus:border-bear-green focus:ring-1 focus:ring-bear-green"
+                                required
+                            />
+                        </div>
+                        <div class="flex justify-end gap-2 pt-2">
+                            <button type="button" @click="adjModal.show = false" class="px-3.5 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-600 rounded">
+                                取消
+                            </button>
+                            <button type="submit" class="px-3.5 py-1.5 bg-bear-green hover:bg-bear-dark text-white rounded font-medium">
+                                確認微調
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Header Section -->
+            <header class="max-w-5xl mx-auto px-6 pt-10 pb-5">
+                <div class="flex flex-col md:flex-row justify-between items-start md:items-end gap-4 border-b border-[#EDE7DB] pb-5">
+                    <div>
+                        <!-- Logo Mark -->
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded bg-bear-dark flex flex-col items-center justify-center text-white relative shadow-sm">
+                                <span class="font-serif font-black text-sm tracking-tighter leading-none">熊</span>
+                                <span class="text-[7px] text-bear-gold font-bold font-mono tracking-widest mt-0.5">V</span>
+                            </div>
+                            <div>
+                                <h1 class="text-xl font-bold tracking-wider font-serif text-bear-dark">台灣黑熊網球課</h1>
+                                <p class="text-[9px] text-stone-400 tracking-wider font-mono uppercase">BLACK BEAR TENNIS BOARD</p>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Collaboration Status -->
+                    <div class="flex items-center gap-1.5 text-[11px] text-stone-500 font-mono">
+                        <span class="w-1.5 h-1.5 rounded-full bg-bear-gold animate-pulse"></span>
+                        <span>Candy • Kent • Brady • Birdy 課堂手帖</span>
+                    </div>
+                </div>
+
+                <!-- Tab Menu System -->
+                <nav class="flex gap-6 mt-5 text-xs font-medium tracking-wider">
+                    <button @click="activeTab = 'status'" 
+                            class="pb-2.5 transition-all border-b-2"
+                            :class="activeTab === 'status' ? 'border-bear-dark text-bear-dark font-bold' : 'border-transparent text-stone-400 hover:text-stone-600'">
+                        課堂紀錄與持點
+                    </button>
+                    <button @click="activeTab = 'finance'" 
+                            class="pb-2.5 transition-all border-b-2"
+                            :class="activeTab === 'finance' ? 'border-bear-dark text-bear-dark font-bold' : 'border-transparent text-stone-400 hover:text-stone-600'">
+                        購課對帳簿
+                    </button>
+                    <button @click="activeTab = 'adjustments'" 
+                            class="pb-2.5 transition-all border-b-2"
+                            :class="activeTab === 'adjustments' ? 'border-bear-dark text-bear-dark font-bold' : 'border-transparent text-stone-400 hover:text-stone-600'">
+                        手動微調明細 ({{ adjustments.length }})
+                    </button>
+                </nav>
+            </header>
+
+            <main class="max-w-5xl mx-auto px-6 py-4">
+
+                <!-- TAB 1: STATUS & CLASSES -->
+                <div v-if="activeTab === 'status'" class="space-y-8 animate-fade-in">
+                    
+                    <!-- Student Remaining Points Dashboard -->
+                    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                        <div v-for="student in DEFAULT_STUDENTS" :key="student" class="bg-bear-paper border border-[#E9E3D5] rounded-lg p-5 flex flex-col justify-between hover:shadow-md hover:border-bear-gold/40 transition-all">
+                            <div>
+                                <div class="flex justify-between items-center mb-1">
+                                    <span class="font-serif font-bold text-sm text-bear-dark tracking-wide">{{ student }}</span>
+                                    <span class="text-[9px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded-full">已上 {{ studentStats[student].used }} 堂</span>
+                                </div>
+                                <div class="my-4">
+                                    <span class="text-xs text-stone-400 block mb-0.5">剩餘網球課堂</span>
+                                    <div class="flex items-baseline gap-1.5">
+                                        <span class="text-4xl font-light text-bear-green font-mono">{{ studentStats[student].remaining }}</span>
+                                        <span class="text-[10px] text-stone-400">/ 總 {{ studentStats[student].total }} 堂</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="border-t border-[#F2EDE2] pt-3 flex justify-between items-center text-[10px] text-stone-500">
+                                <span>已繳費: <strong class="font-mono text-stone-700">${{ studentStats[student].spent.toLocaleString() }}</strong></span>
+                                <button @click="openAdjustment(student)" class="text-bear-green hover:text-bear-dark font-bold flex items-center gap-0.5 transition-colors">
+                                    <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
+                                    </svg>
+                                    微調
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Main Tennis Records Grid -->
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        
+                        <!-- Completed Classes (Deducted) -->
+                        <div class="bg-white border border-[#E9E3D5] rounded-lg p-5 space-y-4">
+                            <div class="border-b border-[#F2EDE2] pb-2.5 flex justify-between items-center">
+                                <h3 class="text-xs font-serif font-bold text-bear-dark tracking-wider flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-bear-accent"></span>
+                                    已上課時間紀錄 ({{ classes.filter(c => c.status === 'completed').length }} 堂)
+                                </h3>
+                                <span class="text-[9px] text-stone-400 tracking-tight">已直接扣除堂數</span>
+                            </div>
+
+                            <div v-if="classes.filter(c => c.status === 'completed').length === 0" class="text-center py-10 text-xs text-stone-400">
+                                尚無已扣點的上課紀錄
+                            </div>
+                            <div v-else class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                                <div v-for="cls in classes.filter(c => c.status === 'completed')" :key="cls.id" class="bg-[#FCFAF7] border border-[#EDE7DA] rounded p-3 flex justify-between items-center text-xs hover:border-[#DFD9CE] transition-all">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-mono text-[11px] text-stone-600 bg-stone-100 px-1.5 py-0.5 rounded">{{ cls.date }}</span>
+                                            <span class="font-mono text-stone-400">{{ cls.time }}</span>
+                                        </div>
+                                        <div class="flex flex-wrap gap-1">
+                                            <span v-for="attendee in cls.attendees" :key="attendee" class="text-[9px] px-1.5 py-0.2 bg-bear-green text-white rounded">
+                                                {{ attendee }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <button @click="askDelete('class', cls.id, `已上完課程 (${cls.date})`)" class="text-stone-400 hover:text-bear-accent p-1 transition-colors">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Upcoming Appointments -->
+                        <div class="bg-white border border-[#E9E3D5] rounded-lg p-5 space-y-4">
+                            <div class="border-b border-[#F2EDE2] pb-2.5 flex justify-between items-center">
+                                <h3 class="text-xs font-serif font-bold text-bear-dark tracking-wider flex items-center gap-1.5">
+                                    <span class="w-1.5 h-1.5 rounded-full bg-bear-gold"></span>
+                                    接下來預約時間
+                                </h3>
+                                <span class="text-[9px] text-stone-400 tracking-tight">未扣堂 • 課後一鍵落款扣點</span>
+                            </div>
+
+                            <div v-if="classes.filter(c => c.status === 'upcoming').length === 0" class="text-center py-10 text-xs text-stone-400">
+                                暫無接下來的預約時間
+                            </div>
+                            <div v-else class="space-y-2.5 max-h-[300px] overflow-y-auto pr-1">
+                                <div v-for="cls in classes.filter(c => c.status === 'upcoming')" :key="cls.id" class="bg-[#F6F8F6] border border-[#DEEDE1] rounded p-3 flex justify-between items-center text-xs hover:border-[#CFE3D5] transition-all">
+                                    <div class="space-y-1.5">
+                                        <div class="flex items-center gap-2">
+                                            <span class="font-mono text-[11px] text-bear-green bg-[#EBF3EF] px-1.5 py-0.5 rounded font-bold">{{ cls.date }}</span>
+                                            <span class="font-mono text-stone-500 font-medium">{{ cls.time }}</span>
+                                        </div>
+                                        <div class="flex flex-wrap gap-1">
+                                            <span class="text-[8px] text-stone-400 mr-0.5 flex items-center">預計出席:</span>
+                                            <span v-for="attendee in cls.attendees" :key="attendee" class="text-[9px] px-1.5 py-0.2 bg-[#EBF3EF] border border-[#D5E6DC] text-bear-green font-mono rounded">
+                                                {{ attendee }}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <div class="flex items-center gap-2">
+                                        <button @click="markAsCompleted(cls)" class="px-2.5 py-1 bg-bear-green hover:bg-bear-dark text-white rounded text-[10px] font-bold transition-all whitespace-nowrap">
+                                            一鍵完課扣點
+                                        </button>
+                                        <button @click="askDelete('class', cls.id, `預約時間 (${cls.date})`)" class="text-stone-400 hover:text-bear-accent p-1 transition-colors">
+                                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                    </div>
+
+                    <!-- Quick Schedule Form -->
+                    <div class="bg-bear-cream border border-[#E4DDD0] rounded-lg p-5">
+                        <h4 class="text-xs font-serif font-bold text-bear-dark mb-4 tracking-wider flex items-center gap-1.5">
+                            <span class="text-bear-gold">■</span> 快速登記/預約課堂
+                        </h4>
+                        
+                        <form @submit.prevent="submitClass" class="grid grid-cols-1 md:grid-cols-4 gap-4 text-xs">
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">上課日期</label>
+                                <input type="date" v-model="formClass.date" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-bear-green focus:ring-1 focus:ring-bear-green" required />
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">上課時間</label>
+                                <input type="time" v-model="formClass.time" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-bear-green focus:ring-1 focus:ring-bear-green" required />
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">登記屬性</label>
+                                <select v-model="formClass.status" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 text-xs focus:outline-none focus:border-bear-green focus:ring-1 focus:ring-bear-green">
+                                    <option value="completed">✓ 登記已完課 (自動扣點)</option>
+                                    <option value="upcoming">📅 登記預約 (下次上課時間)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">出席名單 (未勾選不扣點/不預約)</label>
+                                <div class="flex flex-wrap gap-1.5 pt-1">
+                                    <button type="button" v-for="student in DEFAULT_STUDENTS" :key="student"
+                                            @click="toggleAttendee(student)"
+                                            class="px-2 py-0.5 rounded text-[10px] font-mono font-bold border transition-all"
+                                            :class="formClass.attendees.includes(student) ? 'bg-bear-green border-bear-green text-white' : 'bg-white border-stone-300 text-stone-400'">
+                                        {{ student }}
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="md:col-span-4 flex justify-end pt-1">
+                                <button type="submit" class="px-5 py-2 bg-bear-dark hover:bg-bear-green text-white font-medium rounded transition-all text-xs tracking-wider">
+                                    {{ formClass.status === 'completed' ? '確認登記並扣點' : '確認新增上課預約' }}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+
+                </div>
+
+                <!-- TAB 2: FINANCE / PACKAGES -->
+                <div v-if="activeTab === 'finance'" class="grid grid-cols-1 lg:grid-cols-3 gap-6 animate-fade-in">
+                    
+                    <!-- Packages Ledger (Left Side) -->
+                    <div class="lg:col-span-2 space-y-4">
+                        <div class="border-b border-[#F2EDE2] pb-2">
+                            <h3 class="text-xs font-serif font-bold text-bear-dark tracking-wider">
+                                已付款購課歷史簿 (合付 ${{ totalFinanceAmount.toLocaleString() }} 元)
+                            </h3>
+                        </div>
+
+                        <div v-for="pkg in packages" :key="pkg.id" class="bg-white border border-[#EDE7DA] rounded-lg p-5 flex flex-col justify-between hover:shadow-sm transition-all relative">
+                            <div class="flex justify-between items-start gap-4">
+                                <div class="space-y-1.5">
+                                    <div class="flex items-center gap-2">
+                                        <span class="font-mono text-[10px] bg-stone-100 text-stone-500 px-1.5 py-0.5 rounded">{{ pkg.date }}</span>
+                                        <strong class="text-xs text-bear-dark font-serif font-bold">{{ pkg.note }}</strong>
+                                    </div>
+                                    <p class="text-xs text-stone-500 leading-relaxed">
+                                        每位付款金額: <strong class="text-stone-700 font-mono">${{ pkg.amountPerPerson.toLocaleString() }} 元</strong> ─ 每人取得額度: <strong class="text-bear-green font-mono font-bold">{{ pkg.classes }} 堂</strong>
+                                    </p>
+                                    <div class="flex flex-wrap items-center gap-1.5 pt-1.5">
+                                        <span class="text-[9px] text-stone-400 font-mono">分配對象:</span>
+                                        <span v-for="student in pkg.students" :key="student" class="text-[9px] px-1.5 py-0.2 border border-[#E9E3D5] text-stone-500 bg-stone-50 rounded font-mono">
+                                            {{ student }}
+                                        </span>
+                                    </div>
+                                </div>
+                                
+                                <div class="flex flex-col items-end justify-between h-full min-h-[70px]">
+                                    <span class="text-sm font-bold font-mono text-bear-green tracking-wide">
+                                        合付 ${{ pkg.amount.toLocaleString() }} 元
+                                    </span>
+                                    <button @click="askDelete('package', pkg.id, `${pkg.date} 購課方案`)" class="text-stone-400 hover:text-bear-accent p-1 transition-colors" title="刪除此付款紀錄">
+                                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                        </svg>
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Record New Purchase (Right Side Card) -->
+                    <div class="bg-bear-cream border border-[#E4DDD0] rounded-lg p-5 h-fit text-xs space-y-4">
+                        <div class="border-b border-[#E9E3D5] pb-2">
+                            <h4 class="font-serif font-bold text-bear-dark tracking-wider">登記購課付款方案</h4>
+                            <p class="text-[9px] text-stone-400 mt-1">當後續再次繳交網球學費時，填寫此處可一次性為大家配點。</p>
+                        </div>
+
+                        <form @submit.prevent="submitPackage" class="space-y-3.5">
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">付款日期</label>
+                                <input type="date" v-model="formPackage.date" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 focus:outline-none focus:border-bear-green" required />
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">每位付款學費 (TWD)</label>
+                                <input type="number" placeholder="例如: 12000" v-model.number="formPackage.amountPerPerson" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 focus:outline-none focus:border-bear-green" required />
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">每位獲得堂數 (含送堂數)</label>
+                                <input type="number" placeholder="例如: 24" v-model.number="formPackage.classes" class="w-full bg-white border border-[#DDD8CD] rounded px-3 py-1.5 focus:outline-none focus:border-bear-green" required />
+                            </div>
+                            <div>
+                                <label class="block text-stone-500 text-[10px] mb-1 font-medium">參與成員</label>
+                                <div class="grid grid-cols-2 gap-1.5 pt-1">
+                                    <button type="button" v-for="student in DEFAULT_STUDENTS" :key="student"
+                                            @click="togglePkgStudent(student)"
+                                            class="py-1 border text-[10px] text-center font-mono rounded transition-all"
+                                            :class="formPackage.students.includes(student) ? 'bg-bear-green border-bear-green text-white font-bold' : 'bg-white border-stone-200 text-stone-400'">
+                                        {{ student }}
+                                    </button>
+                                </div>
+                            </div>
+                            <button type="submit" class="w-full py-2 bg-bear-dark hover:bg-bear-green text-white rounded text-xs font-bold tracking-wide transition-all">
+                                登記此付款購課
+                            </button>
+                        </form>
+                    </div>
+
+                </div>
+
+                <!-- TAB 3: ADJUSTMENTS -->
+                <div v-if="activeTab === 'adjustments'" class="max-w-xl mx-auto space-y-4 animate-fade-in">
+                    <div class="border-b border-[#EDE7DB] pb-2 flex justify-between items-center">
+                        <h3 class="text-xs font-serif font-bold text-bear-dark tracking-wider">
+                            手動增減微調對帳明細
+                        </h3>
+                        <span class="text-[10px] text-stone-400 font-mono">共 {{ adjustments.length }} 筆手動微調</span>
+                    </div>
+
+                    <div v-if="adjustments.length === 0" class="text-center py-10 text-xs text-stone-400">
+                        目前尚無任何手動微調紀錄
+                    </div>
+                    <div v-else class="bg-white border border-[#EDE7DA] rounded-lg divide-y divide-[#F2EDE2] overflow-hidden">
+                        <div v-for="adj in adjustments" :key="adj.id" class="p-4 flex justify-between items-center text-xs hover:bg-[#FCFAF7] transition-all">
+                            <div class="space-y-1">
+                                <div class="flex items-center gap-2">
+                                    <span class="font-bold text-bear-dark font-serif bg-stone-100 px-2 py-0.5 rounded text-[11px]">{{ adj.student }}</span>
+                                    <span class="font-mono font-bold text-sm" :class="adj.amount > 0 ? 'text-emerald-700' : 'text-bear-accent'">
+                                        {{ adj.amount > 0 ? '+' : '' }}{{ adj.amount }} 堂
+                                    </span>
+                                </div>
+                                <p class="text-stone-500 font-serif text-[11px]">原因：{{ adj.reason }}</p>
+                                <p class="text-[9px] text-stone-400 font-mono">{{ adj.date }}</p>
+                            </div>
+                            <button v-if="adj.id !== 'adj-init'" @click="askDelete('adjustment', adj.id, `${adj.student} 的增減調整 (${adj.amount}堂)`)" class="text-stone-400 hover:text-bear-accent p-1 transition-colors">
+                                <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </main>
+        </div>
+
+        <!-- Footer Section -->
+        <footer class="border-t border-[#EDE7DB] bg-[#FAF8F5] py-8 mt-12 text-center text-[10px] text-stone-400 tracking-widest font-mono">
+            <div class="max-w-5xl mx-auto px-6 space-y-2">
+                <p class="font-serif tracking-normal text-stone-500 font-bold">台灣黑熊網球課 • 自主持點與預約手帖</p>
+                <p>SUPPORTING SEPARATE CLASS ATTENDANCE & MULTI-USER CO-EDITING.</p>
+                <p class="text-[9px] text-stone-400/80">DESIGNED WITH WABI-SABI MINIMALISM.</p>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        const { createApp, ref, computed, onMounted, watch } = Vue;
+
+        const DEFAULT_STUDENTS = ['Candy', 'Kent', 'Brady', 'Birdy'];
+        const APP_ID = 'blackbear-tennis-club-v2';
+
+        // Preloaded precise payments
+        const INITIAL_PACKAGES = [
+            {
+                id: 'pkg-1',
+                date: '2026-05-11',
+                amountPerPerson: 2400,
+                amount: 9600, // 4 users * 2400 = 9600
+                classes: 4,
+                note: '5/11 首次購課對帳 ($2400/人)',
+                students: DEFAULT_STUDENTS,
+                createdAt: new Date('2026-05-11T12:00:00Z').getTime()
+            },
+            {
+                id: 'pkg-2',
+                date: '2026-06-03',
+                amountPerPerson: 12000,
+                amount: 48000, // 4 users * 12000 = 48000
+                classes: 24, // 20 + 4 bonus = 24 classes
+                note: '6/3 加購送課對帳 ($12000/人，買20送4)',
+                students: DEFAULT_STUDENTS,
+                createdAt: new Date('2026-06-03T12:00:00Z').getTime()
+            }
+        ];
+
+        // Preloaded completed classes (5/11 package 4 classes completed, 6/3 package 1st class completed on 6/1)
+        const INITIAL_CLASSES = [
+            {
+                id: 'class-1',
+                date: '2026-05-11',
+                time: '19:00',
+                attendees: DEFAULT_STUDENTS,
+                status: 'completed',
+                createdAt: new Date('2026-05-11T19:00:00Z').getTime()
+            },
+            {
+                id: 'class-2',
+                date: '2026-05-15',
+                time: '19:00',
+                attendees: DEFAULT_STUDENTS,
+                status: 'completed',
+                createdAt: new Date('2026-05-15T19:00:00Z').getTime()
+            },
+            {
+                id: 'class-3',
+                date: '2026-05-20',
+                time: '19:00',
+                attendees: DEFAULT_STUDENTS,
+                status: 'completed',
+                createdAt: new Date('2026-05-20T19:00:00Z').getTime()
+            },
+            {
+                id: 'class-4',
+                date: '2026-05-24',
+                time: '19:00',
+                attendees: DEFAULT_STUDENTS,
+                status: 'completed',
+                createdAt: new Date('2026-05-24T19:00:00Z').getTime()
+            },
+            {
+                id: 'class-5',
+                date: '2026-06-01',
+                time: '19:30',
+                attendees: DEFAULT_STUDENTS,
+                status: 'completed',
+                createdAt: new Date('2026-06-01T19:30:00Z').getTime()
+            },
+            {
+                id: 'upcoming-1',
+                date: '2026-06-08',
+                time: '19:00',
+                attendees: DEFAULT_STUDENTS,
+                status: 'upcoming',
+                createdAt: new Date('2026-06-08T19:00:00Z').getTime()
+            }
+        ];
+
+        const INITIAL_ADJUSTMENTS = [
+            {
+                id: 'adj-init',
+                student: 'Candy',
+                amount: 0,
+                reason: '初始化設定',
+                date: '2026-06-03',
+                createdAt: Date.now()
+            }
+        ];
+
+        createApp({
+            setup() {
+                // UI States
+                const activeTab = ref('status');
+                const notification = ref(null);
+                
+                // Core Lists
+                const packages = ref([]);
+                const classes = ref([]);
+                const adjustments = ref([]);
+
+                // Modal States
+                const confirmModal = ref({ show: false, type: '', id: null, title: '' });
+                const adjModal = ref({ show: false, student: '', amount: '', reason: '' });
+
+                // Forms
+                const formClass = ref({
+                    date: new Date().toISOString().split('T')[0],
+                    time: '19:00',
+                    status: 'completed',
+                    attendees: [...DEFAULT_STUDENTS]
+                });
+
+                const formPackage = ref({
+                    date: new Date().toISOString().split('T')[0],
+                    amountPerPerson: '',
+                    classes: '',
+                    students: [...DEFAULT_STUDENTS]
+                });
+
+                // Display a fleeting message (no alerts used!)
+                const triggerNotification = (message, type = 'success') => {
+                    notification.value = { message, type };
+                    setTimeout(() => {
+                        notification.value = null;
+                    }, 3000);
+                };
+
+                // Load initial state on mounted
+                onMounted(() => {
+                    const localPkgs = localStorage.getItem(`${APP_ID}_packages`);
+                    const localCls = localStorage.getItem(`${APP_ID}_classes`);
+                    const localAdjs = localStorage.getItem(`${APP_ID}_adjustments`);
+
+                    packages.value = localPkgs ? JSON.parse(localPkgs) : INITIAL_PACKAGES;
+                    classes.value = localCls ? JSON.parse(localCls) : INITIAL_CLASSES;
+                    adjustments.value = localAdjs ? JSON.parse(localAdjs) : INITIAL_ADJUSTMENTS;
+                });
+
+                // Watchers to synchronize changes to local fallback database
+                watch(packages, (newVal) => {
+                    localStorage.setItem(`${APP_ID}_packages`, JSON.stringify(newVal));
+                }, { deep: true });
+
+                watch(classes, (newVal) => {
+                    localStorage.setItem(`${APP_ID}_classes`, JSON.stringify(newVal));
+                }, { deep: true });
+
+                watch(adjustments, (newVal) => {
+                    localStorage.setItem(`${APP_ID}_adjustments`, JSON.stringify(newVal));
+                }, { deep: true });
+
+                // Reactive stats computed on the fly
+                const studentStats = computed(() => {
+                    const stats = {};
+                    DEFAULT_STUDENTS.forEach(student => {
+                        stats[student] = {
+                            total: 0,
+                            used: 0,
+                            remaining: 0,
+                            spent: 0,
+                            adjustments: 0
+                        };
+                    });
+
+                    // 1. Calculate purchases and expenditure per person
+                    packages.value.forEach(pkg => {
+                        DEFAULT_STUDENTS.forEach(student => {
+                            if (pkg.students && pkg.students.includes(student)) {
+                                stats[student].total += pkg.classes;
+                                stats[student].spent += pkg.amountPerPerson;
+                            }
+                        });
+                    });
+
+                    // 2. Count completed classes
+                    classes.value.forEach(cls => {
+                        if (cls.status === 'completed') {
+                            DEFAULT_STUDENTS.forEach(student => {
+                                if (cls.attendees && cls.attendees.includes(student)) {
+                                    stats[student].used += 1;
+                                }
+                            });
+                        }
+                    });
+
+                    // 3. Apply manual micro-adjustments
+                    adjustments.value.forEach(adj => {
+                        if (stats[adj.student]) {
+                            stats[adj.student].adjustments += adj.amount;
+                        }
+                    });
+
+                    // 4. Calculate ultimate remaining classes
+                    DEFAULT_STUDENTS.forEach(student => {
+                        const finalPurchased = stats[student].total + stats[student].adjustments;
+                        stats[student].remaining = finalPurchased - stats[student].used;
+                    });
+
+                    return stats;
+                });
+
+                // Compute total amount of money pooled in payments
+                const totalFinanceAmount = computed(() => {
+                    return packages.value.reduce((acc, p) => acc + p.amount, 0);
+                });
+
+                // Fast record a new completed class / upcoming appointment
+                const submitClass = () => {
+                    if (formClass.value.attendees.length === 0) {
+                        triggerNotification('請至少選擇一位出席的學員', 'error');
+                        return;
+                    }
+
+                    const newRecord = {
+                        id: `class-${Date.now()}`,
+                        date: formClass.value.date,
+                        time: formClass.value.time,
+                        attendees: [...formClass.value.attendees],
+                        status: formClass.value.status,
+                        createdAt: Date.now()
+                    };
+
+                    classes.value = [newRecord, ...classes.value];
+                    // Sort descending by date and time
+                    classes.value.sort((a, b) => b.date.localeCompare(a.date) || b.time.localeCompare(a.time));
+                    
+                    triggerNotification(
+                        formClass.value.status === 'completed' 
+                        ? '已成功登記網球課程，並同步扣除出席學員持點！' 
+                        : '已成功預約接下來的上課時間！'
+                    );
+
+                    // Reset form attendees
+                    formClass.value.attendees = [...DEFAULT_STUDENTS];
+                };
+
+                // Move an upcoming schedule to a completed class and deduct point
+                const markAsCompleted = (cls) => {
+                    cls.status = 'completed';
+                    triggerNotification(`預約於 ${cls.date} 的上課時間已成功扣堂完課！`);
+                };
+
+                // Individual Attendance Selector logic
+                const toggleAttendee = (student) => {
+                    const index = formClass.value.attendees.indexOf(student);
+                    if (index > -1) {
+                        formClass.value.attendees.splice(index, 1);
+                    } else {
+                        formClass.value.attendees.push(student);
+                    }
+                };
+
+                // Package user association selector logic
+                const togglePkgStudent = (student) => {
+                    const index = formPackage.value.students.indexOf(student);
+                    if (index > -1) {
+                        formPackage.value.students.splice(index, 1);
+                    } else {
+                        formPackage.value.students.push(student);
+                    }
+                };
+
+                // Submit a new bulk purchase package
+                const submitPackage = () => {
+                    const { amountPerPerson, classes: pkgClasses, date, students } = formPackage.value;
+                    if (!amountPerPerson || amountPerPerson <= 0) {
+                        triggerNotification('請填寫大於零的繳費金額', 'error');
+                        return;
+                    }
+                    if (!pkgClasses || pkgClasses <= 0) {
+                        triggerNotification('請填寫大於零的配堂額度', 'error');
+                        return;
+                    }
+                    if (students.length === 0) {
+                        triggerNotification('請至少勾選一位參與購課的成員', 'error');
+                        return;
+                    }
+
+                    const newPkg = {
+                        id: `pkg-${Date.now()}`,
+                        date,
+                        amountPerPerson,
+                        amount: amountPerPerson * students.length,
+                        classes: pkgClasses,
+                        note: `繳納購課款 (${pkgClasses} 堂)`,
+                        students: [...students],
+                        createdAt: Date.now()
+                    };
+
+                    packages.value = [newPkg, ...packages.value];
+                    packages.value.sort((a, b) => b.createdAt - a.createdAt);
+
+                    // Reset inputs
+                    formPackage.value.amountPerPerson = '';
+                    formPackage.value.classes = '';
+                    formPackage.value.students = [...DEFAULT_STUDENTS];
+
+                    triggerNotification('已成功新增並配額該繳費方案！');
+                };
+
+                // Opening custom adjustment sheet
+                const openAdjustment = (student) => {
+                    adjModal.value = {
+                        show: true,
+                        student,
+                        amount: '',
+                        reason: ''
+                    };
+                };
+
+                // Registering custom adjustment change
+                const submitAdjustment = () => {
+                    const { student, amount, reason } = adjModal.value;
+                    if (!amount || amount === 0) {
+                        triggerNotification('請輸入不為零的堂數調整', 'error');
+                        return;
+                    }
+
+                    const newAdj = {
+                        id: `adj-${Date.now()}`,
+                        student,
+                        amount: Number(amount),
+                        reason: reason.trim() || '手動微調',
+                        date: new Date().toISOString().split('T')[0],
+                        createdAt: Date.now()
+                    };
+
+                    adjustments.value = [newAdj, ...adjustments.value];
+                    adjustments.value.sort((a, b) => b.createdAt - a.createdAt);
+
+                    adjModal.value.show = false;
+                    triggerNotification(`已手動對 ${student} 進行持點微調 (${amount > 0 ? '+' : ''}${amount} 堂)`);
+                };
+
+                // Ask confirmation before deleting an index entry
+                const askDelete = (type, id, title) => {
+                    confirmModal.value = {
+                        show: true,
+                        type,
+                        id,
+                        title
+                    };
+                };
+
+                // Execute the deletion
+                const executeDelete = () => {
+                    const { type, id } = confirmModal.value;
+                    confirmModal.value.show = false;
+
+                    if (type === 'class') {
+                        classes.value = classes.value.filter(c => c.id !== id);
+                    } else if (type === 'package') {
+                        packages.value = packages.value.filter(p => p.id !== id);
+                    } else if (type === 'adjustment') {
+                        adjustments.value = adjustments.value.filter(a => a.id !== id);
+                    }
+
+                    triggerNotification('此筆紀錄已成功刪除並重整點數');
+                };
+
+                return {
+                    DEFAULT_STUDENTS,
+                    activeTab,
+                    notification,
+                    packages,
+                    classes,
+                    adjustments,
+                    confirmModal,
+                    adjModal,
+                    formClass,
+                    formPackage,
+                    studentStats,
+                    totalFinanceAmount,
+                    submitClass,
+                    markAsCompleted,
+                    toggleAttendee,
+                    togglePkgStudent,
+                    submitPackage,
+                    openAdjustment,
+                    submitAdjustment,
+                    askDelete,
+                    executeDelete
+                };
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
